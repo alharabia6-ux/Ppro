@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>مفتش السلامة 3D</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#f2efe9;--mute:#a7b0b9;--glass:rgba(16,19,23,.82);--line:rgba(255,255,255,.18);--yel:#ffc400;--red:#ff4d5e;--grn:#2fd18b}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0d0f12;color:var(--ink);font-family:Tajawal,Tahoma,sans-serif;overflow:hidden;touch-action:none;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55))}
+.hud{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+.pill{background:var(--glass);border:1px solid var(--line);border-radius:12px;padding:7px 12px;font-weight:700;backdrop-filter:blur(6px)}
+#cmp{text-align:center;min-width:92px}
+#arr{display:block;font-size:26px;color:var(--yel);line-height:1;transition:transform .08s}
+#dist{font-size:13px;color:var(--mute)}
+#task{position:fixed;top:calc(74px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);font-size:14px;white-space:nowrap}
+.joy{position:fixed;left:calc(18px + env(safe-area-inset-left,0px));bottom:calc(22px + env(safe-area-inset-bottom,0px));width:128px;height:128px;border-radius:50%;background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.35);touch-action:none}
+.joy i{position:absolute;left:38px;top:38px;width:52px;height:52px;border-radius:50%;background:var(--yel);box-shadow:0 2px 10px rgba(0,0,0,.5)}
+.sheet{position:fixed;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(10px);padding:16px;overflow:auto;display:none;user-select:text}
+.sheet.on{display:block}
+@media(min-width:760px){.sheet{top:90px;right:20px;width:380px;border-radius:16px;max-height:calc(100% - 120px)}}
+@media(max-width:759px){.sheet{left:0;right:0;bottom:0;border-radius:18px 18px 0 0;max-height:62%;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}}
+.tag{display:inline-block;background:var(--red);color:#fff;border-radius:6px;padding:2px 10px;font-weight:700;font-size:13px;margin-bottom:8px}
+h2{margin:0 0 4px;font-size:19px;line-height:1.6}
+.opt{display:block;width:100%;text-align:right;margin-top:8px;padding:12px;border:1.5px solid var(--line);background:rgba(255,255,255,.07);color:var(--ink);border-radius:10px;font:inherit;font-weight:700;font-size:15px}
+.opt.bad{border-color:var(--red);background:rgba(255,77,94,.18);opacity:.8}
+.opt.good{border-color:var(--grn);background:rgba(47,209,139,.2)}
+.why{margin-top:10px;padding:10px 12px;border-right:5px solid var(--grn);background:rgba(255,255,255,.07);line-height:1.8;border-radius:6px}
+.why.no{border-color:var(--red)}
+.go{margin-top:12px;background:var(--yel);color:#1b1f24;border:0;border-radius:10px;padding:12px 22px;font:inherit;font-weight:800;font-size:16px}
+.hint{color:var(--mute);line-height:1.9}
+.over{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(8,10,12,.78);text-align:center;padding:24px}
+.over h1{margin:0;font-size:34px}
+.over p{max-width:340px;margin:0;color:var(--mute);line-height:1.9}
+button:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas><div class="vig"></div>
+<div class="hud"><div class="pill" id="hp"></div><div class="pill" id="cmp"><span id="arr">▲</span><span id="dist"></span></div><div class="pill">النقاط <b id="sc">0</b></div></div>
+<div class="pill" id="task"></div>
+<div class="joy" id="joy"><i id="knob"></i></div>
+<div class="sheet" id="sheet"></div>
+<div class="over" id="over"><h1>مفتش السلامة</h1><p>تجوّل داخل المنشأة، اكتشف المخاطر، واتخذ القرار الصحيح قبل وقوع الحادث.</p><p>الدائرة الصفراء للحركة، واسحب الشاشة لتدور بنظرك.</p><button class="go" id="play">ابدأ التفتيش</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const H=[
+{k:"fire",t:"حريق في طاولة كهربائية",q:"اشتعلت النار في تجهيزات كهربائية. أي طفاية تختار؟",o:["طفاية ماء","طفاية ثاني أكسيد الكربون CO₂","طفاية رغوة"],a:1,w:"حرائق الكهرباء تحتاج مادة لا توصل التيار مثل CO₂ أو البودرة. الماء والرغوة يوصلان الكهرباء وقد يسببان صعقًا."},
+{k:"wire",t:"سلك كهرباء مكشوف",q:"وجدت سلكًا كهربائيًا مقطوعًا يتطاير منه الشرر. ماذا تفعل؟",o:["ألمسه بقفازات عادية وأرفعه","أفصل التيار من القاطع وأعزل المنطقة وأبلّغ","أغطيه بشريط لاصق وأكمل عملي"],a:1,w:"الخطوة الأولى عزل مصدر الطاقة ثم تحديد المنطقة والإبلاغ. لا يصلح التعامل مع سلك حي بقفازات عادية أو شريط لاصق."},
+{k:"spill",t:"زيت منسكب على الأرض",q:"سائل زيتي منسكب في الممر. ما التصرف الصحيح؟",o:["أضع لوحة تحذير وأنظفه بمادة ماصة","أتجاوزه بحذر وأكمل","أصب عليه ماء ليخف"],a:0,w:"الانزلاق من أكثر أسباب الإصابات. توضع علامة تحذير ثم ينظف بمادة ماصة. الماء ينشر الزيت ويزيد الخطر."},
+{k:"exit",t:"مخرج طوارئ مسدود",q:"صناديق تسد مخرج الطوارئ. ماذا تفعل؟",o:["أتركها مؤقتًا حتى ينتهي الدوام","أزيلها فورًا وأبقي المخرج خاليًا دائمًا","أضع ورقة تنبيه عليها"],a:1,w:"يجب أن يبقى مسار الإخلاء خاليًا في كل وقت، فأي تأخير قد يكلف أرواحًا وقت الطوارئ."},
+{k:"chem",t:"برميل كيميائي بلا ملصق",q:"برميل مواد كيميائية بلا ملصق تعريفي ويتسرب منه بخار. ما الإجراء؟",o:["أشمّه لأتعرف عليه","أعزله وأرجع لورقة بيانات السلامة SDS وأبلّغ المشرف","أخلطه بمادة أخرى لأختبره"],a:1,w:"لا تختبر المواد المجهولة بالشم أو الخلط. تعزل ويبلّغ عنها ويرجع للمعلومات الموثقة (SDS)."},
+{k:"lift",t:"صندوق ثقيل 40 كجم",q:"عليك رفع صندوق ثقيل من الأرض. ما الطريقة الصحيحة؟",o:["أنحني من الظهر وأرفع بسرعة","أثني ركبتيّ وأبقي ظهري مستقيمًا وأطلب مساعدة","ألف جسمي وأنا أحمله"],a:1,w:"الرفع بقوة الساقين مع ظهر مستقيم يقلل الضغط على الفقرات، والأحمال الثقيلة تحتاج مساعدة أو أداة رفع."}
+];
+/* ---------- scene ---------- */
+const R=new THREE.WebGLRenderer({canvas:$("#c"),antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));
+const S=new THREE.Scene();S.background=new THREE.Color(0x0e1013);S.fog=new THREE.Fog(0x0e1013,7,30);
+const cam=new THREE.PerspectiveCamera(70,1,.1,60);cam.rotation.order="YXZ";cam.position.set(0,1.65,0);
+function resize(){R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}addEventListener("resize",resize);resize();
+function tex(w,h,draw,rx,ry){const c=document.createElement("canvas");c.width=w;c.height=h;draw(c.getContext("2d"),w,h);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);t.anisotropy=4;return t}
+function noise(x,w,h,n,a){for(let i=0;i<n;i++){x.fillStyle=`rgba(${Math.random()<.5?0:255},${Math.random()<.5?0:255},${Math.random()<.5?0:255},${Math.random()*a})`;x.fillRect(Math.random()*w,Math.random()*h,2+Math.random()*6,2+Math.random()*6)}}
+const brick=(rx)=>tex(256,256,(x,w,h)=>{x.fillStyle="#85736d";x.fillRect(0,0,w,h);for(let r=0;r<8;r++)for(let c=0;c<4;c++){const o=r%2?32:0;x.fillStyle=`hsl(${10+Math.random()*12},${10+Math.random()*8}%,${40+Math.random()*10}%)`;x.fillRect(c*64+o+2,r*32+2,60,28)}noise(x,w,h,900,.12)},rx,1.5);
+const floorT=tex(256,256,(x,w,h)=>{x.fillStyle="#62666a";x.fillRect(0,0,w,h);noise(x,w,h,1800,.1);x.strokeStyle="rgba(0,0,0,.35)";x.lineWidth=2;x.strokeRect(0,0,w,h)},6,24);
+const stdM=(o)=>new THREE.MeshStandardMaterial(o);
+function plane(w,h,m,p,r){const o=new THREE.Mesh(new THREE.PlaneGeometry(w,h),m);o.position.set(...p);o.rotation.set(...r);S.add(o);return o}
+plane(12,24,stdM({map:floorT,roughness:.75}),[0,0,-10],[-Math.PI/2,0,0]);
+plane(12,24,stdM({color:0x2a2d31,roughness:1}),[0,4,-10],[Math.PI/2,0,0]);
+plane(24,4,stdM({map:brick(10),roughness:.9}),[-6,2,-10],[0,Math.PI/2,0]);
+plane(24,4,stdM({map:brick(10),roughness:.9}),[6,2,-10],[0,-Math.PI/2,0]);
+plane(12,4,stdM({map:brick(5),roughness:.9}),[0,2,-22],[0,0,0]);
+plane(12,4,stdM({map:brick(5),roughness:.9}),[0,2,2],[0,Math.PI,0]);
+const box=(w,h,d,m,p,par)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(...p);(par||S).add(o);return o};
+const doorM=stdM({color:0x5b2a26,roughness:.6});
+[[-5.95,-4,Math.PI/2],[-5.95,-12,Math.PI/2],[5.95,-14,-Math.PI/2]].forEach(d=>{const o=box(1.2,2.4,.08,doorM,[d[0],1.2,d[1]]);o.rotation.y=d[2]});
+for(let z=-2;z>-22;z-=6){box(.2,.08,2.2,stdM({color:0xffffff,emissive:0xf4f8ff,emissiveIntensity:1.3}),[0,3.95,z]);const l=new THREE.PointLight(0xdfe8ff,.75,13);l.position.set(0,3.6,z);S.add(l)}
+S.add(new THREE.AmbientLight(0x4a5058,.55));
+box(.3,.3,.3,stdM({color:0xcc1f1f}),[-5.8,.5,-1.6]);const ex=new THREE.Mesh(new THREE.CylinderGeometry(.11,.11,.6,14),stdM({color:0xc4191c,roughness:.4}));ex.position.set(-5.7,.5,-1.6);S.add(ex);
+/* sprites */
+const gt=(a,b)=>tex(64,64,(x)=>{const g=x.createRadialGradient(32,32,2,32,32,32);g.addColorStop(0,a);g.addColorStop(1,b);x.fillStyle=g;x.fillRect(0,0,64,64)},1,1);
+const flameT=gt("rgba(255,240,170,1)","rgba(255,90,0,0)"),smokeT=gt("rgba(70,70,70,.9)","rgba(40,40,40,0)"),sparkT=gt("rgba(255,255,255,1)","rgba(255,200,60,0)"),vaporT=gt("rgba(150,255,170,.8)","rgba(90,255,140,0)");
+function sprites(n,t,add){return Array.from({length:n},()=>{const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthWrite:false,blending:add?THREE.AdditiveBlending:THREE.NormalBlending}));s.userData.l=Math.random();return s})}
+/* hazards */
+const mk=(m)=>stdM(m);
+const B={
+fire(g){const w=mk({color:0x3a2c22,roughness:.8});box(1.8,.1,.9,w,[0,.8,0],g);[[-.8,-.35],[.8,-.35],[-.8,.35],[.8,.35]].forEach(p=>box(.08,.8,.08,mk({color:0x222}),[p[0],.4,p[1]],g));
+ const f=sprites(34,flameT,1),sm=sprites(12,smokeT,0);[...f,...sm].forEach(s=>g.add(s));
+ const L=new THREE.PointLight(0xff7a2a,2,10);L.position.set(-.6,1.5,0);g.add(L);
+ return(t,dt,on)=>{f.forEach(s=>{const u=s.userData;u.l+=dt*(on?1.3:3);if(u.l>1){u.l=0;u.x=(Math.random()-.5)*1.3;u.z=(Math.random()-.5)*.5}s.position.set((u.x||0)*(1-u.l*.5),.9+u.l*1.5,u.z||0);const k=(1.1-u.l)*(on?1:.2);s.scale.set(k*.9,k*1.5,1);s.material.opacity=on?1-u.l:0});
+  sm.forEach(s=>{const u=s.userData;u.l+=dt*.25;if(u.l>1)u.l=0;s.position.set(Math.sin(u.l*6+t)*.3,1.4+u.l*2.4,0);s.scale.setScalar(.8+u.l*2.2);s.material.opacity=on?.4*(1-u.l):0});L.intensity=on?1.6+Math.random()*1.2:0}},
+wire(g){const c=new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,2.7,8),mk({color:0x151515}));c.position.y=2.65;g.add(c);const tip=new THREE.Mesh(new THREE.SphereGeometry(.05,8,8),mk({color:0xd9822b,metalness:.8,roughness:.3}));tip.position.y=1.28;g.add(tip);
+ const sp=sprites(9,sparkT,1);sp.forEach(s=>g.add(s));const L=new THREE.PointLight(0x9ccfff,2,8);L.position.y=1.3;g.add(L);
+ return(t,dt,on)=>{sp.forEach(s=>{s.position.set((Math.random()-.5)*.5,1.1+Math.random()*.4,(Math.random()-.5)*.5);s.scale.setScalar(Math.random()*.22);s.material.opacity=on&&Math.random()>.35?1:0});L.intensity=on&&Math.random()>.4?Math.random()*3:0;c.rotation.z=on?Math.sin(t*9)*.02:0}},
+spill(g){const p=new THREE.Mesh(new THREE.CircleGeometry(1,40),mk({color:0x08080a,roughness:.05,metalness:.35}));p.rotation.x=-Math.PI/2;p.scale.set(1.5,1.1,1);p.position.y=.015;g.add(p);return()=>{}},
+exit(g){const m=mk({color:0x7a5230,roughness:.8});box(1.2,1,.9,m,[-.6,.5,-.3],g);box(1.2,1,.9,m,[.6,.5,.1],g);box(1.1,.9,.9,m,[0,1.45,-.1],g);box(1.4,2.4,.08,mk({color:0x244d33}),[0,1.2,-1.45],g);
+ const sg=box(1.1,.35,.1,mk({color:0x20e080,emissive:0x20e080,emissiveIntensity:1.2}),[0,2.9,-1.45],g);return()=>{}},
+chem(g){const b=new THREE.Mesh(new THREE.CylinderGeometry(.38,.38,1.05,22),mk({color:0x2a64c8,roughness:.4,metalness:.3}));b.position.y=.53;g.add(b);box(.3,.25,.02,mk({color:0xffffff}),[0,.6,.39],g);
+ const v=sprites(8,vaporT,1);v.forEach(s=>g.add(s));const L=new THREE.PointLight(0x6dffa0,1.2,6);L.position.y=1.2;g.add(L);
+ return(t,dt,on)=>{v.forEach(s=>{const u=s.userData;u.l+=dt*.3;if(u.l>1)u.l=0;s.position.set(Math.sin(u.l*5+u.l*9)*.25,1.1+u.l*1.3,Math.cos(u.l*4)*.2);s.scale.setScalar(.4+u.l*1.2);s.material.opacity=on?.7*(1-u.l):0});L.intensity=on?1+Math.sin(t*3)*.4:0}},
+lift(g){box(1.1,1,1,mk({color:0x8a6238,roughness:.85}),[0,.5,0],g);
+ const lt=new THREE.Mesh(new THREE.PlaneGeometry(.9,.5),new THREE.MeshBasicMaterial({map:tex(256,128,(x,w,h)=>{x.fillStyle="#f1e6c8";x.fillRect(0,0,w,h);x.fillStyle="#222";x.font="bold 70px sans-serif";x.textAlign="center";x.fillText("40 KG",128,88)},1,1)}));lt.position.set(0,.55,.51);g.add(lt);return()=>{}}
+};
+const HZ={};
+const POS={fire:[4.9,0,-9],wire:[-3,0,-14],spill:[-2,0,-5],exit:[0,0,-20.4],chem:[4,0,-17],lift:[-4.2,0,-19]};
+H.forEach(h=>{const g=new THREE.Group();g.position.set(...POS[h.k]);g.visible=false;S.add(g);const upd=B[h.k](g);
+ const mark=new THREE.Mesh(new THREE.OctahedronGeometry(.22),new THREE.MeshBasicMaterial({color:0xff3b4e}));mark.position.y=3.3;mark.name="m";g.add(mark);
+ const ring=new THREE.Mesh(new THREE.RingGeometry(1.5,1.65,40),new THREE.MeshBasicMaterial({color:0xff3b4e,transparent:true,side:2}));ring.rotation.x=-Math.PI/2;ring.position.y=.03;g.add(ring);
+ h.g=g;h.upd=upd;h.mark=mark;h.ring=ring;h.on=true});
+/* ---------- game ---------- */
+let st,order,cur,open=false,tries=0,run=false,yaw=0,pitch=0,jx=0,jy=0,keys={},ac;
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+function beep(f,d,ty){try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.type=ty||"sine";o.frequency.value=f;g.gain.value=.08;o.connect(g);g.connect(ac.destination);o.start();g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.stop(ac.currentTime+d)}catch(e){}}
+function hud(){$("#hp").textContent="❤️".repeat(st.h)+"🖤".repeat(3-st.h);$("#sc").textContent=st.s}
+function begin(){order=[0,...shuffle([1,2,3,4,5])];st={i:0,h:3,s:0};cam.position.set(0,1.65,0);yaw=0;pitch=0;H.forEach(h=>{h.g.visible=false;h.on=true});run=true;$("#over").style.display="none";hud();spawn()}
+function spawn(){cur=H[order[st.i]];cur.g.visible=true;cur.on=true;open=false;tries=0;$("#sheet").classList.remove("on");$("#joy").style.display="";$("#task").textContent=`الجولة ${st.i+1} من ${order.length}: اقترب من علامة الخطر الحمراء`}
+function ask(){open=true;jx=jy=0;$("#knob").style.transform="";$("#joy").style.display="none";$("#task").textContent="";beep(660,.12);
+ const idx=shuffle(cur.o.map((_,i)=>i));$("#sheet").innerHTML=`<span class="tag">${cur.t}</span><h2>${cur.q}</h2>${idx.map(i=>`<button class="opt" data-i="${i}">${cur.o[i]}</button>`).join("")}<div id="fb"></div>`;$("#sheet").classList.add("on");
+ document.querySelectorAll(".opt").forEach(b=>b.onclick=()=>pick(b))}
+function pick(b){const i=+b.dataset.i;
+ if(i===cur.a){const g=tries?50:100;st.s+=g;hud();beep(880,.25);cur.on=false;document.querySelectorAll(".opt").forEach(x=>{x.disabled=true;if(+x.dataset.i===cur.a)x.classList.add("good")});cur.mark.visible=false;cur.ring.visible=false;
+  $("#fb").innerHTML=`<div class="why"><b>إجابة صحيحة +${g}</b><br>${cur.w}</div><button class="go" id="nx">${st.i+1<order.length?"الخطر التالي":"عرض النتيجة"}</button>`;
+  $("#nx").onclick=()=>{cur.g.visible=false;cur.mark.visible=true;cur.ring.visible=true;st.i++;st.i<order.length?spawn():end()}}
+ else{tries++;st.h--;hud();beep(180,.3,"sawtooth");navigator.vibrate&&navigator.vibrate(200);b.classList.add("bad");b.disabled=true;
+  if(st.h<=0){document.querySelectorAll(".opt").forEach(x=>x.disabled=true);$("#fb").innerHTML=`<div class="why no">${cur.w}</div><button class="go" id="nx">انتهت المحاولات</button>`;$("#nx").onclick=end}
+  else $("#fb").innerHTML=`<div class="why no"><b>إجابة خاطئة وخسرت قلبًا.</b> فكّر في الخيار الأنسب وحاول مرة أخرى.</div>`}}
+function end(){run=false;cur.g.visible=false;const win=st.h>0,max=order.length*100,p=st.s/max;const r=!win?"راجع أساسيات السلامة وحاول مجددًا":p>.9?"مفتش سلامة محترف":p>.7?"مفتش ممتاز":"مفتش جيد";
+ $("#sheet").classList.remove("on");$("#task").textContent="";$("#over").style.display="flex";$("#over").innerHTML=`<h1>${win?"أنهيت التفتيش":"انتهت اللعبة"}</h1><p><b>${r}</b><br>النقاط ${st.s} من ${max}، القلوب المتبقية ${st.h} من 3</p><button class="go" id="play2">العب مرة أخرى</button>`;$("#play2").onclick=begin}
+$("#play").onclick=()=>{try{ac=new AudioContext()}catch(e){}begin()};
+/* input */
+const joy=$("#joy"),knob=$("#knob");let jid=null;
+function jm(e){const r=joy.getBoundingClientRect();let x=e.clientX-(r.left+64),y=e.clientY-(r.top+64);const d=Math.hypot(x,y),m=40;if(d>m){x*=m/d;y*=m/d}knob.style.transform=`translate(${x}px,${y}px)`;jx=x/m;jy=-y/m}
+joy.addEventListener("pointerdown",e=>{jid=e.pointerId;joy.setPointerCapture(jid);jm(e)});joy.addEventListener("pointermove",e=>{if(e.pointerId===jid)jm(e)});
+["pointerup","pointercancel"].forEach(t=>joy.addEventListener(t,()=>{jid=null;jx=jy=0;knob.style.transform=""}));
+let lk=null;const cv=$("#c");cv.addEventListener("pointerdown",e=>{lk={x:e.clientX,y:e.clientY,id:e.pointerId}});
+addEventListener("pointermove",e=>{if(lk&&e.pointerId===lk.id&&run&&!open){yaw-=(e.clientX-lk.x)*.006;pitch=Math.max(-.7,Math.min(.7,pitch-(e.clientY-lk.y)*.004));lk.x=e.clientX;lk.y=e.clientY}});
+addEventListener("pointerup",()=>lk=null);
+addEventListener("keydown",e=>keys[e.key.toLowerCase()]=1);addEventListener("keyup",e=>keys[e.key.toLowerCase()]=0);
+/* loop */
+const clk=new THREE.Clock();
+function loop(){const dt=Math.min(clk.getDelta(),.05),t=clk.elapsedTime;
+ if(run&&!open){let fx=jx,fy=jy;if(keys.w||keys.arrowup)fy=1;if(keys.s||keys.arrowdown)fy=-1;if(keys.d)fx=1;if(keys.a)fx=-1;if(keys.arrowleft)yaw+=dt*1.8;if(keys.arrowright)yaw-=dt*1.8;
+  const sp=3.2*dt,sn=Math.sin(yaw),cs=Math.cos(yaw);cam.position.x=Math.max(-5.5,Math.min(5.5,cam.position.x+(-sn*fy+cs*fx)*sp));cam.position.z=Math.max(-21.4,Math.min(1.4,cam.position.z+(-cs*fy-sn*fx)*sp));
+  cam.position.y=1.65+(fx||fy?Math.sin(t*9)*.025:0);
+  const g=cur.g,dx=g.position.x-cam.position.x,dz=g.position.z-cam.position.z,d=Math.hypot(dx,dz);
+  let rel=Math.atan2(-dx,-dz)-yaw;rel=Math.atan2(Math.sin(rel),Math.cos(rel));$("#arr").style.transform=`rotate(${-rel}rad)`;$("#dist").textContent=Math.round(d)+" م";
+  if(d<3.2)ask()}
+ cam.rotation.set(pitch,yaw,0);
+ if(cur){cur.upd(t,dt,cur.on);cur.mark.position.y=3.2+Math.sin(t*3)*.12;cur.mark.rotation.y=t*2;cur.ring.material.opacity=.4+.4*Math.sin(t*4)}
+ R.render(S,cam);requestAnimationFrame(loop)}
+loop();
+</script>
+</body>
+</html>
